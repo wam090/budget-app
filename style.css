@@ -39,6 +39,7 @@ main {
 h1 { font-size: min(28px, 6.4vw); line-height: 1.15; letter-spacing: -0.01em; }
 h2 { font-size: 18px; margin: 28px 0 10px; }
 h3 { font-size: 16px; }
+h3 small { font-size: 14px; font-weight: 400; color: var(--muted); }
 bdi { overflow-wrap: anywhere; text-align: left; }
 
 :focus-visible { outline: 2px solid var(--spent-text); outline-offset: 2px; }
@@ -184,6 +185,8 @@ summary::after {
 .fill { display: block; height: 100%; background: var(--spent); border-radius: 4px; transition: width 0.4s ease-out; }
 .cat.over .cat-left { color: var(--over-text); }
 .cat.over .fill { background: var(--over); }
+.cat.no-budget .bar { display: none; }
+.cat.no-budget .cat-sums, .cat.no-budget summary::after { grid-row: 2; }
 
 .cat-body { padding: 0 16px 14px; }
 .items { padding: 0; list-style: none; }
