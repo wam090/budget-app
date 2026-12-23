@@ -47,3 +47,6 @@ data repository: the newest entry called "Update December 2026" is how December 
 ```
 
 A file without `month` still loads, as December 2026.
+
+A category's budget is optional, and 0 means none is set. The app then shows only what was spent,
+and the category never turns red.

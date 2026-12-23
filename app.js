@@ -53,6 +53,7 @@ function parseAmount(text) {
   s = /^\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
   return /^(\d+\.?\d*|\.\d+)$/.test(s) && Number(s) < 1e10 ? round(Number(s)) : null;
 }
+const parseOptional = text => (text.trim() ? parseAmount(text) : 0);
 
 // A month is stored as "2026-12".
 const monthName = month => MONTHS[Number(month.slice(5)) - 1];
@@ -292,42 +293,50 @@ function ask({ title, body, action, look }) {
 }
 
 // A number the Editor can type over. Shows 12,000 at rest and 12000 while typing.
-function moneyInput(label, value, commit) {
+function moneyInput(label, value, commit, optional = false) {
+  const none = () => optional && value === 0;
+  const read = optional ? parseOptional : parseAmount;
   return h('input', {
     type: 'text', inputmode: 'decimal', enterkeyhint: 'done', autocomplete: 'off', class: 'money',
-    'aria-label': label, value: plain(value),
+    'aria-label': label, value: none() ? '' : plain(value), placeholder: optional && 'None',
     focus: event => {
-      event.target.value = value;
+      event.target.value = none() ? '' : value;
       event.target.setSelectionRange(0, 99);   // select() alone is unreliable on iPhone
     },
     blur: event => {
-      const typed = parseAmount(event.target.value);
+      const typed = read(event.target.value);
       if (typed !== null && typed !== value) {
         value = typed;
         commit(value);
       }
-      event.target.value = plain(value);
+      event.target.value = none() ? '' : plain(value);
     },
     keydown: event => { if (event.key === 'Enter') event.target.blur(); },
   });
 }
 
 // A name, an amount and an Add button.
-function addForm(what, amountLabel, add) {
+function addForm(what, amountLabel, add, optional = false) {
+  const read = optional ? parseOptional : parseAmount;
   const name = h('input', {
     type: 'text', placeholder: what, 'aria-label': what, maxlength: MAX_NAME, required: true,
     dir: 'auto', autocomplete: 'off', enterkeyhint: 'next',
+    keydown: event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();   // go to the amount, do not add yet
+      amount.focus();
+    },
   });
   const amount = h('input', {
     type: 'text', inputmode: 'decimal', placeholder: amountLabel, 'aria-label': `${amountLabel} in SAR`,
-    required: true, autocomplete: 'off', enterkeyhint: 'done',
+    required: !optional, autocomplete: 'off', enterkeyhint: 'done',
     input: () => amount.setCustomValidity(''),
   });
   const form = h('form', {
     class: 'add',
     submit: event => {
       event.preventDefault();
-      const value = parseAmount(amount.value);
+      const value = read(amount.value);
       if (!name.value.trim()) {
         name.value = '';
         name.reportValidity();
@@ -513,13 +522,13 @@ function showBudget() {
     ring, stats,
     h('h2', {}, 'Categories'), none, rows,
     ...(canEdit ? [
-      h('section', { class: 'new-cat' }, h('h3', {}, 'New category'),
+      h('section', { class: 'new-cat' }, h('h3', {}, 'New category ', h('small', {}, 'budget is optional')),
         addForm('Category', 'Budget', (name, budget) => {
           const cat = { name, budget, items: [] };
           data.cats.push(cat);
           rows.append(categoryRow(cat, canEdit, false));
           changed();
-        })),
+        }, true)),
       h('button', { type: 'button', class: 'new-month', click: startNextMonth }, 'New month'),
     ] : []),
     h('footer', {}, signOutButton()));
@@ -564,7 +573,7 @@ function categoryRow(cat, canEdit, isOpen) {
         changed();
       }),
       h('div', { class: 'cat-tools' },
-        h('label', {}, 'Budget', moneyInput(`Budget for ${cat.name} in SAR`, cat.budget, n => { cat.budget = n; changed(); })),
+        h('label', {}, 'Budget', moneyInput(`Budget for ${cat.name} in SAR`, cat.budget, n => { cat.budget = n; changed(); }, true)),
         h('button', {
           type: 'button', class: 'quiet',
           click: async () => {
@@ -585,11 +594,13 @@ function categoryRow(cat, canEdit, isOpen) {
   row.cat = cat;
   row.refresh = () => {
     const spent = spentIn(cat);
-    const over = spent > cat.budget;
+    const limited = cat.budget > 0;   // a budget of 0 means none is set
+    const over = limited && spent > cat.budget;
     row.classList.toggle('over', over);
-    left.textContent = `${sar(round(Math.abs(cat.budget - spent)))} ${over ? 'over' : 'left'}`;
-    sums.textContent = `${sar(spent)} / ${plain(cat.budget)}`;
-    fill.style.width = `${over ? 100 : cat.budget ? (spent / cat.budget) * 100 : 0}%`;
+    row.classList.toggle('no-budget', !limited);
+    left.textContent = limited ? `${sar(round(Math.abs(cat.budget - spent)))} ${over ? 'over' : 'left'}` : `${sar(spent)} spent`;
+    sums.textContent = limited ? `${sar(spent)} / ${plain(cat.budget)}` : 'No budget set';
+    fill.style.width = `${over ? 100 : limited ? (spent / cat.budget) * 100 : 0}%`;
     none.hidden = cat.items.length > 0;
   };
   return row;
