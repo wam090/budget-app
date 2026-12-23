@@ -35,10 +35,10 @@ main {
   padding: var(--top) var(--side) calc(env(safe-area-inset-bottom) + 24px);
 }
 
-h1 { font-size: min(28px, 7.2vw); line-height: 1.15; letter-spacing: -0.01em; }
+h1 { font-size: min(28px, 6.4vw); line-height: 1.15; letter-spacing: -0.01em; }
 h2 { font-size: 18px; margin: 28px 0 10px; }
 h3 { font-size: 16px; }
-bdi { overflow-wrap: anywhere; }
+bdi { overflow-wrap: anywhere; text-align: left; }
 
 :focus-visible { outline: 2px solid var(--spent-text); outline-offset: 2px; }
 
@@ -188,7 +188,8 @@ summary::after {
 .items { padding: 0; list-style: none; }
 .items li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   align-items: center;
   column-gap: 12px;
   min-height: 44px;
@@ -215,6 +216,7 @@ summary::after {
 .cat-tools label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
 .cat-tools input { width: 8rem; font-size: 16px; color: var(--text); }
 .new-cat { margin-top: 12px; padding: 14px 16px 16px; background: var(--surface); border-radius: 16px; }
+.new-month { width: 100%; margin-top: 12px; }
 footer { margin-top: 32px; text-align: center; }
 
 @media (max-width: 359px) {

@@ -8,6 +8,9 @@ const DEVICE = 'budget-app';   // localStorage name for { repo, key, role }, on 
 const TIMEOUT = 15000;         // ms, for every request
 const SAVE_DELAY = 800;        // ms, groups quick changes into one save
 const MAX_NAME = 80;
+const START_MONTH = '2026-12';   // for a new budget, or a file saved before months existed
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+  'August', 'September', 'October', 'November', 'December'];
 
 const app = document.getElementById('app');
 const statusLine = h('p', { class: 'status', role: 'status' });
@@ -50,6 +53,14 @@ function parseAmount(text) {
   return /^(\d+\.?\d*|\.\d+)$/.test(s) && Number(s) < 1e10 ? round(Number(s)) : null;
 }
 
+// A month is stored as "2026-12".
+const monthName = month => MONTHS[Number(month.slice(5)) - 1];
+const monthAndYear = month => `${monthName(month)} ${month.slice(0, 4)}`;
+const monthAfter = month => {
+  const [year, number] = month.split('-').map(Number);
+  return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`;
+};
+
 function setStatus(text, isProblem = false) {
   statusLine.textContent = text;
   statusLine.classList.toggle('problem', isProblem);
@@ -64,10 +75,13 @@ const cleanAmount = x => {
   return n > 0 && Number.isFinite(n) ? round(n) : 0;
 };
 
+const cleanMonth = x => (typeof x === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(x) ? x : START_MONTH);
+
 // Never trust a loaded file: keep only the fields we know, in the shape we expect.
 function clean(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   return {
+    month: cleanMonth(source.month),
     total: cleanAmount(source.total),
     cats: objects(source.cats).map(cat => ({
       name: cleanName(cat.name),
@@ -152,7 +166,7 @@ async function put() {
   const content = encode(`${JSON.stringify(data, null, 2)}\n`);
   const send = () => github(device, FILE, {
     method: 'PUT',
-    body: JSON.stringify({ message: 'Update budget', content, sha: sha ?? undefined }),
+    body: JSON.stringify({ message: `Update ${monthAndYear(data.month)}`, content, sha: sha ?? undefined }),
   });
   let reply = await send();
   if (reply.status === 409 || reply.status === 422) {   // the file changed: take its new sha, retry once
@@ -339,6 +353,24 @@ function signOutButton() {
   }, 'Sign out of this device');
 }
 
+// Starts the next month: keeps the categories, their budgets and the Total, clears the expenses.
+async function startNextMonth() {
+  const next = monthAfter(data.month);
+  const yes = await ask({
+    title: [`Start ${monthAndYear(next)}?`],
+    body: `${monthName(data.month)}’s expenses will be cleared and spending goes back to SAR\u00a00. `
+      + 'Your categories, budgets and Total stay.',
+    action: `Start ${monthName(next)}`, look: 'primary',
+  });
+  // This month's last changes must reach GitHub first. If they cannot, nothing is cleared.
+  if (!yes || !await save()) return;
+  data.month = next;
+  for (const cat of data.cats) cat.items = [];
+  showBudget();
+  changed();
+  scrollTo(0, 0);
+}
+
 // ---------- Screens ----------
 
 function showSetup() {
@@ -475,7 +507,7 @@ function showBudget() {
 
   app.replaceChildren(
     h('header', {},
-      h('div', {}, h('h1', {}, 'Budget'), statusLine),
+      h('div', {}, h('h1', {}, monthAndYear(data.month)), statusLine),
       h('span', { class: canEdit ? 'pill edit' : 'pill' }, canEdit ? 'EDIT' : 'VIEW ONLY')),
     ring, stats,
     h('h2', {}, 'Categories'), none, rows,
@@ -487,6 +519,7 @@ function showBudget() {
           rows.append(categoryRow(cat, canEdit, false));
           changed();
         })),
+      h('button', { type: 'button', class: 'new-month', click: startNextMonth }, 'New month'),
     ] : []),
     h('footer', {}, signOutButton()));
   refresh();
