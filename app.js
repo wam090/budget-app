@@ -35,6 +35,19 @@ function h(tag, attributes = {}, ...children) {
   return element;
 }
 
+function svg(tag, attributes, ...children) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  element.append(...children);
+  return element;
+}
+
+const PLUS = 'M12 5v14M5 12h14';
+const PENCIL = 'M4 20v-4L15.5 4.5l4 4L8 20zM12.5 7.5l4 4';
+const CROSS = 'M6 6l12 12M18 6L6 18';
+const iconButton = (icon, label, click) => h('button', { type: 'button', class: 'icon', 'aria-label': label, click },
+  svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: icon })));
+
 const round = n => Math.round(n * 100) / 100;
 const spentIn = cat => round(cat.items.reduce((total, item) => total + item.amount, 0));
 const spentInAll = () => round(data.cats.reduce((total, cat) => total + spentIn(cat), 0));
@@ -316,11 +329,12 @@ function moneyInput(label, value, commit, optional = false) {
 }
 
 // A name, an amount and an Add button.
-function addForm(what, amountLabel, add, optional = false) {
+// With an `item` it changes that one: its name and amount, or with `topUp` only an amount to add.
+function addForm(what, amountLabel, add, { optional = false, item, topUp = false, action = 'Add' } = {}) {
   const read = optional ? parseOptional : parseAmount;
   const name = h('input', {
     type: 'text', placeholder: what, 'aria-label': what, maxlength: MAX_NAME, required: true,
-    dir: 'auto', autocomplete: 'off', enterkeyhint: 'next',
+    dir: 'auto', autocomplete: 'off', enterkeyhint: 'next', value: item?.name,
     keydown: event => {
       if (event.key !== 'Enter') return;
       event.preventDefault();   // go to the amount, do not add yet
@@ -329,11 +343,11 @@ function addForm(what, amountLabel, add, optional = false) {
   });
   const amount = h('input', {
     type: 'text', inputmode: 'decimal', placeholder: amountLabel, 'aria-label': `${amountLabel} in SAR`,
-    required: !optional, autocomplete: 'off', enterkeyhint: 'done',
+    required: !optional, autocomplete: 'off', enterkeyhint: 'done', value: topUp ? null : item?.amount,
     input: () => amount.setCustomValidity(''),
   });
   const form = h('form', {
-    class: 'add',
+    class: topUp ? 'add top-up' : 'add',
     submit: event => {
       event.preventDefault();
       const value = read(amount.value);
@@ -349,7 +363,7 @@ function addForm(what, amountLabel, add, optional = false) {
         name.focus();
       }
     },
-  }, name, amount, h('button', { type: 'submit' }, 'Add'));
+  }, ...(topUp ? [] : [name]), amount, h('button', { type: 'submit' }, action));
   return form;
 }
 
@@ -451,16 +465,10 @@ function showBudget() {
   const openNames = new Set([...app.querySelectorAll('details[open]')].map(row => row.cat.name));
 
   // Top: the ring with what is left
-  const svg = (tag, attributes) => {
-    const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-    return element;
-  };
   const circle = look => svg('circle', { class: look, cx: 100, cy: 100, r: 88, pathLength: 100 });
   const spentArc = circle('arc-spent');
   const leftArc = circle('arc-left');
-  const drawing = svg('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' });
-  drawing.append(leftArc, spentArc);
+  const drawing = svg('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' }, leftArc, spentArc);
   const ringLabel = h('span', { class: 'ring-label' });
   const ringValue = h('strong', { class: 'ring-value' });
   const ring = h('div', { class: 'ring' }, drawing,
@@ -528,7 +536,7 @@ function showBudget() {
           data.cats.push(cat);
           rows.append(categoryRow(cat, canEdit, false));
           changed();
-        }, true)),
+        }, { optional: true })),
       h('button', { type: 'button', class: 'new-month', click: startNextMonth }, 'New month'),
     ] : []),
     h('footer', {}, signOutButton()));
@@ -542,21 +550,41 @@ function categoryRow(cat, canEdit, isOpen) {
   const none = h('p', { class: 'empty' }, 'No expenses yet.');
   const items = h('ul', { class: 'items' });
 
-  const addItem = item => {
+  const itemRow = item => {
     const line = h('li', {}, h('bdi', {}, item.name), h('span', { class: 'amount' }, sar(item.amount)));
-    if (canEdit) {
-      line.append(h('button', {
-        type: 'button', class: 'remove', 'aria-label': `Delete ${item.name}`,
-        click: () => {
-          cat.items = cat.items.filter(other => other !== item);
-          line.remove();
+    if (!canEdit) return line;
+
+    // The plus and the pencil open a small form under the expense. The same button closes it again.
+    const opener = (icon, label, action, options, change) => {
+      const button = iconButton(icon, `${label} ${item.name}`, () => {
+        const wasOpen = button.getAttribute('aria-expanded') === 'true';
+        items.querySelector('form')?.remove();
+        items.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+        if (wasOpen) return;
+        button.setAttribute('aria-expanded', 'true');
+        line.append(addForm('Expense', options.topUp ? 'Amount to add' : 'Amount', (name, amount) => {
+          change(name, amount);
+          line.replaceWith(itemRow(item));
           changed();
-        },
-      }));
-    }
-    items.append(line);
+        }, { item, action, ...options }));
+        const field = line.querySelector('[inputmode]');
+        field.focus();
+        field.setSelectionRange(0, 99);
+      });
+      button.setAttribute('aria-expanded', 'false');
+      return button;
+    };
+    line.append(h('span', { class: 'tools' },
+      opener(PLUS, 'Top up', 'Add', { topUp: true }, (name, amount) => { item.amount = round(item.amount + amount); }),
+      opener(PENCIL, 'Edit', 'Save', {}, (name, amount) => { Object.assign(item, { name, amount }); }),
+      iconButton(CROSS, `Delete ${item.name}`, () => {
+        cat.items = cat.items.filter(other => other !== item);
+        line.remove();
+        changed();
+      })));
+    return line;
   };
-  cat.items.forEach(addItem);
+  items.append(...cat.items.map(itemRow));
 
   const row = h('details', { class: 'cat', open: isOpen },
     h('summary', {},
@@ -569,7 +597,7 @@ function categoryRow(cat, canEdit, isOpen) {
       addForm('Expense', 'Amount', (name, amount) => {
         const item = { name, amount };
         cat.items.push(item);
-        addItem(item);
+        items.append(itemRow(item));
         changed();
       }),
       h('div', { class: 'cat-tools' },
