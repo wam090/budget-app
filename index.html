@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#101411">
+  <title>Household budget</title>
+  <link rel="icon" href="./icon-180.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <section id="setup" class="setup-panel" aria-labelledby="setup-title">
+      <p class="eyebrow">ONE SHARED BUDGET</p>
+      <h1 id="setup-title">Set up this device</h1>
+      <p class="muted">Connect to the private repository that stores your household budget.</p>
+      <form id="setup-form">
+        <label for="repository">Data repository</label>
+        <input id="repository" name="repository" type="text" autocomplete="off" placeholder="owner/name" maxlength="100" required>
+        <label for="token">GitHub key</label>
+        <input id="token" name="token" type="password" autocomplete="off" required>
+        <label for="role">Role on this device</label>
+        <select id="role" name="role">
+          <option value="editor">Editor</option>
+          <option value="viewer">Viewer</option>
+        </select>
+        <button class="primary-button" type="submit">Connect</button>
+        <p id="setup-error" class="error-message" role="alert" hidden></p>
+      </form>
+    </section>
+    <section id="budget-app" hidden aria-live="polite"></section>
+  </main>
+</body>
+</html>
