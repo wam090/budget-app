@@ -2,9 +2,9 @@
 // All data is one file, budget.json, in a private GitHub repository.
 // The role only changes the screen. The real protection is that the Viewer's key is read-only.
 
-const API = 'https://api.github.com/repos/';
+const REPO = 'https://api.github.com/repos/wam090/budget-data';   // both roles use this one
 const FILE = '/contents/budget.json';
-const DEVICE = 'budget-app';   // localStorage name for { repo, key, role }, on this device only
+const DEVICE = 'budget-app';   // localStorage name for { key, role }, on this device only
 const TIMEOUT = 15000;         // ms, for every request
 const SAVE_DELAY = 800;        // ms, groups quick changes into one save
 const LIVE_CHECK = 10000;      // ms, how often an open Viewer screen looks for changes
@@ -16,7 +16,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
 const app = document.getElementById('app');
 const statusLine = h('p', { class: 'status', role: 'status' });
 
-let device = readDevice();     // { repo, key, role } or null
+let device = readDevice();     // { key, role } or null
 let data = null;               // the budget on screen
 let sha = null;                // which version of budget.json it came from
 let refresh = () => {};        // redraws every number on screen
@@ -97,7 +97,7 @@ function clean(raw) {
 function readDevice() {
   try {
     const saved = JSON.parse(localStorage.getItem(DEVICE));
-    return saved?.repo && saved.key && saved.role ? saved : null;
+    return saved?.key && saved.role ? saved : null;
   } catch {
     return null;
   }
@@ -111,7 +111,7 @@ const reason = error => (error instanceof Problem ? error.message : UNREACHABLE)
 
 function problem(status) {
   if (status === 401) return new Problem('key rejected');
-  if (status === 403 || status === 404) return new Problem('repository not found or no access');
+  if (status === 403 || status === 404) return new Problem('this key has no access to budget-data');
   return new Problem(UNREACHABLE);
 }
 
@@ -119,7 +119,7 @@ async function github(who, path, options) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT);
   try {
-    const response = await fetch(API + who.repo + path, {
+    const response = await fetch(REPO + path, {
       ...options,
       headers: {
         Accept: 'application/vnd.github+json',
@@ -394,12 +394,8 @@ function showSetup() {
     submit: async event => {
       event.preventDefault();
       const typed = new FormData(form);
-      const who = { repo: typed.get('repo').trim(), key: typed.get('key').trim(), role: typed.get('role') };
+      const who = { key: typed.get('key').trim(), role: typed.get('role') };
       error.textContent = '';
-      if (!/^[\w.-]+\/[\w.-]+$/.test(who.repo)) {
-        error.textContent = 'Write the repository as owner/name.';
-        return;
-      }
       if (!/^\w+$/.test(who.key)) {
         error.textContent = 'That is not a GitHub key. Copy the whole key and paste it again.';
         return;
@@ -423,7 +419,6 @@ function showSetup() {
   },
   h('h1', {}, 'Set up this device'),
   h('p', {}, 'You only do this once. The key is saved on this device and nowhere else.'),
-  field('Data repository', { name: 'repo', type: 'text', placeholder: 'owner/name', inputmode: 'url' }),
   field('Key', { name: 'key', type: 'password' }),
   h('fieldset', {}, h('legend', {}, 'Who uses this device?'),
     role('editor', 'Editor', 'Can change everything'),
