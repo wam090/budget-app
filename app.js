@@ -7,6 +7,7 @@ const FILE = '/contents/budget.json';
 const DEVICE = 'budget-app';   // localStorage name for { repo, key, role }, on this device only
 const TIMEOUT = 15000;         // ms, for every request
 const SAVE_DELAY = 800;        // ms, groups quick changes into one save
+const LIVE_CHECK = 10000;      // ms, how often an open Viewer screen looks for changes
 const MAX_NAME = 80;
 const START_MONTH = '2026-12';   // for a new budget, or a file saved before months existed
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
@@ -62,7 +63,7 @@ const monthAfter = month => {
 };
 
 function setStatus(text, isProblem = false) {
-  statusLine.textContent = text;
+  if (statusLine.textContent !== text) statusLine.textContent = text;
   statusLine.classList.toggle('problem', isProblem);
 }
 
@@ -234,11 +235,11 @@ async function openBudget() {
   }
 }
 
-async function reload() {
+async function reload(quiet = false) {
   const who = device;
   const before = sha;
   const outdated = () => device !== who || dirty || saving || sha !== before;   // changed here meanwhile
-  setStatus('Updating…');
+  if (!quiet) setStatus('Updating…');
   try {
     const result = await load(who);
     if (outdated()) return;
@@ -264,6 +265,11 @@ document.addEventListener('visibilitychange', async () => {
     else reload();
   } else openBudget();
 });
+
+// While the Viewer's screen stays open, it looks for changes by itself.
+setInterval(() => {
+  if (data && device?.role === 'viewer' && document.visibilityState === 'visible') reload(true);
+}, LIVE_CHECK);
 
 // ---------- Shared pieces of screen ----------
 
